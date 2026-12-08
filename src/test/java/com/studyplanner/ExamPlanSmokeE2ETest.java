@@ -2,13 +2,14 @@ package com.studyplanner;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -17,6 +18,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -37,6 +39,18 @@ class ExamPlanSmokeE2ETest {
     // Built manually (Boot 4 exposes no ObjectMapper bean in the mock servlet
     // context by default); we only read string/number fields, no date binding.
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @BeforeEach
+    void clearExams() throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/exams"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode exams = objectMapper.readTree(result.getResponse().getContentAsString());
+        for (JsonNode e : exams) {
+            mockMvc.perform(delete("/api/exams/" + e.get("id").asLong()))
+                    .andExpect(status().is2xxSuccessful());
+        }
+    }
 
     @Test
     void createExam_plan_markDone_endToEnd() throws Exception {
@@ -62,13 +76,70 @@ class ExamPlanSmokeE2ETest {
 
         JsonNode doneBlock = findBlock(getPlan(today), subject);
         assertEquals("DONE", doneBlock.get("status").asText(), "plan must show the block as DONE");
+    }
 
-        // TODO(Bayastan): add postpone happy path through the API:
-        //   POST /api/blocks/{id}/postpone?newDate=<date before exam>,
-        //   then assert the plan row shows the new date and postponedTo.
-        // TODO(Bayastan): add postpone past the exam date -> expect 400
-        //   (GlobalExceptionHandler maps validation errors to 400),
-        //   and assert the plan row keeps its original date.
+    @Test
+    void postponeBlock_validDate_updatesPlan() throws Exception {
+        LocalDate today = LocalDate.now();
+        LocalDate examDate = today.plusDays(2);
+        LocalDate postponedDate = today.plusDays(1);
+        String subject = "E2E Postpone " + System.nanoTime();
+
+        Map<String, Object> exam = new HashMap<>();
+        exam.put("subject", subject);
+        exam.put("date", examDate.toString());
+        exam.put("time", "10:00");
+
+        mockMvc.perform(post("/api/exams")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(exam)))
+                .andExpect(status().is2xxSuccessful());
+
+        JsonNode mine = findBlock(getPlan(today), subject);
+        assertNotNull(mine, "plan should contain a block for the new exam");
+        long blockId = mine.get("id").asLong();
+
+        mockMvc.perform(post("/api/blocks/" + blockId + "/postpone")
+                        .param("newDate", postponedDate.toString()))
+                .andExpect(status().is2xxSuccessful());
+
+        JsonNode updatedBlock = findBlock(getPlan(today), subject);
+        assertNotNull(updatedBlock, "postponed block must still appear in plan");
+        assertEquals(postponedDate.toString(), updatedBlock.get("date").asText(),
+                "plan row must show the updated postponed date");
+        assertEquals(postponedDate.toString(), updatedBlock.path("postponedTo").asText(),
+                "plan row must expose postponedTo");
+    }
+
+    @Test
+    void postponeBlock_pastExamDate_returns400AndKeepsDate() throws Exception {
+        LocalDate today = LocalDate.now();
+        LocalDate examDate = today.plusDays(2);
+        String subject = "E2E InvalidPostpone " + System.nanoTime();
+
+        Map<String, Object> exam = new HashMap<>();
+        exam.put("subject", subject);
+        exam.put("date", examDate.toString());
+        exam.put("time", "11:00");
+
+        mockMvc.perform(post("/api/exams")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(exam)))
+                .andExpect(status().is2xxSuccessful());
+
+        JsonNode mine = findBlock(getPlan(today), subject);
+        assertNotNull(mine, "plan should contain a block for the new exam");
+        long blockId = mine.get("id").asLong();
+        String originalDate = mine.get("date").asText();
+
+        mockMvc.perform(post("/api/blocks/" + blockId + "/postpone")
+                        .param("newDate", examDate.plusDays(1).toString()))
+                .andExpect(status().isBadRequest());
+
+        JsonNode unchangedBlock = findBlock(getPlan(today), subject);
+        assertNotNull(unchangedBlock, "block must remain in plan after rejected postpone");
+        assertEquals(originalDate, unchangedBlock.get("date").asText(),
+                "plan row must keep its original date when postpone fails");
     }
 
     private JsonNode getPlan(LocalDate startDate) throws Exception {

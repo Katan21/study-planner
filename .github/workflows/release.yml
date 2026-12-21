@@ -17,12 +17,8 @@ jobs:
           cache: maven
       - name: Build jar
         run: mvn -B -q -DskipTests package
-      - name: Upload artifact
+      - name: Upload versioned artifact
         uses: actions/upload-artifact@v4
         with:
           name: study-planner-${{ github.ref_name }}
           path: target/*.jar
-      - name: Create release with jar
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" target/*.jar --generate-notes

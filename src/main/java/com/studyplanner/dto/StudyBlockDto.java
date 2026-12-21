@@ -1,7 +1,6 @@
 package com.studyplanner.dto;
 
 import java.time.LocalDate;
-import java.time.LocalTime;
 
 public class StudyBlockDto {
     private Long id;
@@ -10,8 +9,6 @@ public class StudyBlockDto {
     private String activity;
     private String status;
     private LocalDate examDate;
-    private LocalTime examTime;
-    private LocalDate postponedTo;
 
     public StudyBlockDto() {}
 
@@ -21,17 +18,13 @@ public class StudyBlockDto {
         this.activity = activity;
     }
 
-    public StudyBlockDto(Long id, LocalDate date, String subject,
-                         String activity, String status, LocalDate examDate,
-                         LocalTime examTime, LocalDate postponedTo) {
+    public StudyBlockDto(Long id, LocalDate date, String subject, String activity, String status, LocalDate examDate) {
         this.id = id;
         this.date = date;
         this.subject = subject;
         this.activity = activity;
         this.status = status;
         this.examDate = examDate;
-        this.examTime = examTime;
-        this.postponedTo = postponedTo;
     }
 
     public Long getId() { return id; }
@@ -39,10 +32,7 @@ public class StudyBlockDto {
 
     public LocalDate getDate() { return date; }
     public void setDate(LocalDate date) { this.date = date; }
-    public StudyBlockDto(Long id, LocalDate date, String subject,
-                     String activity, String status, LocalDate examDate) {
-    this(id, date, subject, activity, status, examDate, null, null);
-}
+
     public String getSubject() { return subject; }
     public void setSubject(String subject) { this.subject = subject; }
 
@@ -54,10 +44,4 @@ public class StudyBlockDto {
 
     public LocalDate getExamDate() { return examDate; }
     public void setExamDate(LocalDate examDate) { this.examDate = examDate; }
-
-    public LocalTime getExamTime() { return examTime; }
-    public void setExamTime(LocalTime examTime) { this.examTime = examTime; }
-
-    public LocalDate getPostponedTo() { return postponedTo; }
-    public void setPostponedTo(LocalDate postponedTo) { this.postponedTo = postponedTo; }
 }
